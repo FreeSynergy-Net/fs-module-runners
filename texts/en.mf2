@@ -1,0 +1,19 @@
+# Labels of the runners sheet (commands.toml); source of truth for the texts.
+runners.ask.cancel-dispatch = Cancel this dispatch? The run on the runner is asked to stop.
+runners.ask.delete-runner = Delete this runner? Its dispatches stay as a record.
+runners.dispatch = Dispatch
+runners.dispatch.attempt = Attempt
+runners.dispatch.commit = Commit
+runners.dispatch.name = Name
+runners.dispatch.result = Result
+runners.dispatch.run = Run
+runners.dispatch.runner = Runner
+runners.dispatch.sent-at = Sent at
+runners.dispatch.state = State
+runners.runner = Runner
+runners.runner.connection = Connection
+runners.runner.kind = Kind of the runner
+runners.runner.labels = Labels
+runners.runner.name = Name
+runners.runner.state = State
+runners.runner.time-limit = Time limit in seconds
