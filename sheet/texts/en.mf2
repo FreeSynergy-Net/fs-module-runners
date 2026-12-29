@@ -1,6 +1,8 @@
 # Labels of the runners sheet (sheet/commands.toml); source of truth for the texts.
 runners.ask.cancel-dispatch = Cancel this dispatch? The run on the runner is asked to stop.
 runners.ask.delete-runner = Delete this runner? Its dispatches stay as a record.
+runners.cmd.cancel = Cancel a dispatch
+runners.cmd.send = Send a run to a runner
 runners.dispatch = Dispatch
 runners.dispatch.attempt = Attempt
 runners.dispatch.commit = Commit

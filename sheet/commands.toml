@@ -8,7 +8,6 @@ contract_version = "0.1.0"
 scope = "own-contract"
 form_source_level = 2
 provides = ["runners", "dispatches"]
-commands = []
 host = ">= 0.4"
 rights = "owner-only"
 requires = []
@@ -47,11 +46,7 @@ object = "Dispatch"
 names = "name"
 label = "runners.dispatch"
 sets = [{ "set" = "records", "version" = 1 }, { "set" = "records.trash", "version" = 1 }, { "set" = "records.versions", "version" = 1 }]
-# Closed word list: send and cancel only (reading the state is the host's get). `send` carries the SAME consent proof the run's own word needs (a native check).
-words = [
-  { word = "send", human_only = true },
-  { word = "cancel", human_only = true, expect = "required", ask = "runners.ask.cancel-dispatch" },
-]
+# The words of a dispatch are the two commands below (send, cancel); reading its state is the host's get. The list is CLOSED: no word approves, unlocks or signs anything.
 field = [
   # The name of a dispatch: a native composes it from runner, run and attempt, so a re-send (a retry, the Linux and the Windows run of one proof) never collides.
   { name = "name", basic = "text", required = true, label = "runners.dispatch.name" },
@@ -67,3 +62,22 @@ field = [
   { name = "result", basic = "text", label = "runners.dispatch.result" },
 ]
 # NATIVES (next head): the runner choice (a Filter operator), `send` (the consent of the run's own word, the allow list of workflows, the pinned commit, a commit that is 40 hex characters), the state `lost` after the time limit.
+
+# Native words (registered on the host by the module): `send` carries the SAME consent the run's own word needs (a runner never widens what the caller may do).
+[[commands]]
+capability = "runners.send"
+object = "Dispatch"
+activity = "Create"
+human_only = true
+label = "runners.cmd.send"
+access = "write"
+
+[[commands]]
+capability = "runners.cancel"
+object = "Dispatch"
+activity = "Update"
+human_only = true
+label = "runners.cmd.cancel"
+access = "write"
+expect = "required"
+question = "runners.ask.cancel-dispatch"
