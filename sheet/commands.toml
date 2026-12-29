@@ -29,7 +29,7 @@ words = [
 field = [
   { name = "name", basic = "text", required = true, label = "runners.runner.name" },
   # The kind of the runner: a downloadable kind (a small package that answers the dispatch words), named by its registry key; first kinds: local, github-actions; later fs-server.
-  { name = "runner-kind", basic = "text", required = true, label = "runners.runner.kind" },
+  { name = "engine", basic = "text", required = true, label = "runners.runner.kind" },
   # What the runner can do, as registry keys of the label registry (for example linux, windows, macos, arm).
   { name = "labels", basic = "text", label = "runners.runner.labels" },
   { name = "state", basic = "choice", choices = ["ready", "busy", "gone"], required = true, label = "runners.runner.state" },
