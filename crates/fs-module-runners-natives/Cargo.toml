@@ -1,0 +1,13 @@
+[package]
+name = "fs-module-runners-natives"
+description = "The native rules of the runners module: what the sheet cannot say (the commit, the dispatch name, the runner choice, the dispatch state, the send checks)"
+version.workspace = true
+authors.workspace = true
+repository.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }

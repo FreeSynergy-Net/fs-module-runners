@@ -1,6 +1,6 @@
 # CHECKLIST fs-module-runners
 
-- [ ] 29.12. Natives: the runner choice as a Filter operator (labels cover the wanted ones); `send` carries the same consent proof as the run's own word ; github-actions kind dispatches only allow-listed workflows at a pinned commit and reads the result by run id AND head commit ; state `lost` after the time limit .
+- [ ] 29.12. Natives, done as pure rules in `crates/fs-module-runners-natives` (commit check, dispatch name, runner choice, send consent and allow list, state and `lost`); open: the composition root that reads the host and calls them, and the kind packages.
 - [ ] 29.12. Kit rows with a fake connection per kind and the row "the word list is closed: no approve word" .
 - [ ] 29.12. Kind `local` first (hands the run to fs-module-build); then github-actions (read-only first, dispatch second); fs-server later. Proof run steps: one small module on Linux + Windows, more repositories, more checks, a release dry run of the small module.
 - [ ] 29.12. `connection` (runner), `run` and `result` (dispatch) are plain text references today: make them real references; `run` and `result` point to one of two targets (a build-run or a workflow run), which the sheet grammar must allow or a card for the host.
