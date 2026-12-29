@@ -6,6 +6,8 @@ Version = tag.
 
 Working version, only lightly tested, may change.
 
+- Binary `fs-runners-proof` (AI-assisted by Claude Sonnet 5.5; Added, TEMPORARY proof): sends the check of one repository at one commit to the kind `local` and to the kind `github-actions` and prints the state of every dispatch; only the allow-listed workflows at the listed commit are dispatched; the result is read by run id and must belong to the asked commit; a run past the limit is `lost`.
+
 - Crate `fs-module-runners-natives` (AI-assisted by Claude Sonnet 5.5; Added): the native rules as pure functions without dependencies: a full commit id (40 lowercase hex), the dispatch name from runner, run and attempt, the runner choice as a filter over whole label keys, the send checks (the consent the run's own word needs, a workflow only on the allow list at its pinned commit), the answer must belong to the asked commit, and the dispatch state moves forward only and becomes `lost` after the time limit. Unit tests in every module.
 
 - The sheet (AI-assisted by Claude Sonnet 5.5; Added, data only): the kinds `runners` and `dispatches` with a closed word list (create, update, delete for runners; send, cancel for dispatches; no word approves, unlocks or signs anything). A dispatch references the run it carries and defines no run kind.

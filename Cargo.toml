@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/fs-module-runners-natives"]
+members = ["crates/fs-module-runners-natives", "crates/fs-runners-proof"]
 
 [workspace.package]
 version = "0.1.0"

@@ -4,3 +4,7 @@ Where a run happens. A run (a build, a check, a workflow) is sent to a runner an
 This module holds runners and dispatches only. A dispatch references the run it carries; it does not define a run kind. There is no word that approves, unlocks or signs anything.
 
 State: sheet head 1 (description only, nothing runs yet). Prepared with the help of an AI assistant (Claude).
+
+## The proof binary (temporary)
+
+`crates/fs-runners-proof` is a TEMPORARY proof: it sends the check of one repository at one commit to the kind `local` (the build queue `fs-build`) and to the kind `github-actions` (the workflow files of `crates/fs-runners-proof/allow.txt`, dispatched with `gh`, the run read by id, its head commit must equal the asked commit, `lost` after the limit). It is replaced by the workflow run of the workflow module and has no logic beyond the rules of `fs-module-runners-natives`.
