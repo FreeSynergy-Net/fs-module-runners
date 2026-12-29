@@ -1,8 +1,83 @@
-# Source of the runners module's catalog (`fs-blueprint commands`): the kinds of the module as DATA on the object layer.
+# The sheet of fs-module-runners (first step of the proof run, Linux + Windows from step 1).
+# One job: send a run to a place where it executes and read the result back. This module defines NO run kind: a dispatch REFERENCES the run it
+# carries (a build-run of fs-module-build or a workflow run of fs-module-workflow); findings are fs-object-finding by reference; the dispatch has its own state.
+# The word list is CLOSED: there is no word that approves, unlocks or signs anything (a kit row proves it).
 module = "runners"
 contract = "runners"
 contract_version = "0.1.0"
 scope = "own-contract"
 form_source_level = 2
-provides = ["runners"]
-commands = []
+provides = ["runners", "dispatches"]
+host = ">= 0.4"
+rights = "owner-only"
+requires = []
+
+# A runner: a place where a run can happen. ONE runner kind for everything: the local machine is a runner of the kind `local`.
+# It extends the Actor (so `asked_by` / `ran_by` fields of other modules can point at it). Labels are registry keys (what it can do), the filter operator admits a runner when its labels cover the wanted ones.
+[[kinds]]
+kind = "runners"
+ai_access = "no"
+object = "Runner"
+names = "name"
+label = "runners.runner"
+sets = [{ "set" = "records", "version" = 1 }, { "set" = "records.trash", "version" = 1 }, { "set" = "records.versions", "version" = 1 }]
+words = [
+  { word = "create", human_only = true },
+  { word = "update", human_only = true },
+  { word = "delete", human_only = true, expect = "required", ask = "runners.ask.delete-runner" },
+]
+field = [
+  { name = "name", basic = "text", required = true, label = "runners.runner.name" },
+  # The kind of the runner: a downloadable kind (a small package that answers the dispatch words), named by its registry key; first kinds: local, github-actions; later fs-server.
+  { name = "runner-kind", basic = "text", required = true, label = "runners.runner.kind" },
+  # What the runner can do, as registry keys of the label registry (for example linux, windows, macos, arm).
+  { name = "labels", basic = "text", label = "runners.runner.labels" },
+  { name = "state", basic = "choice", choices = ["ready", "busy", "gone"], required = true, label = "runners.runner.state" },
+  # The connection the runner uses (an object of the connection family). Credentials are NEVER held here: only a reference into the vault inside that connection.
+  { name = "connection", basic = "text", label = "runners.runner.connection" },
+  { name = "time-limit-seconds", basic = "integer", required = true, label = "runners.runner.time-limit" },
+]
+
+# A dispatch: one run sent to one runner. It references the run; it never holds the run's data.
+[[kinds]]
+kind = "dispatches"
+ai_access = "no"
+object = "Dispatch"
+names = "name"
+label = "runners.dispatch"
+sets = [{ "set" = "records", "version" = 1 }, { "set" = "records.trash", "version" = 1 }, { "set" = "records.versions", "version" = 1 }]
+# The words of a dispatch are the two commands below (send, cancel); reading its state is the host's get. The list is CLOSED: no word approves, unlocks or signs anything.
+field = [
+  # The name of a dispatch: a native composes it from runner, run and attempt, so a re-send (a retry, the Linux and the Windows run of one proof) never collides.
+  { name = "name", basic = "text", required = true, label = "runners.dispatch.name" },
+  { name = "attempt", basic = "integer", required = true, label = "runners.dispatch.attempt" },
+  { name = "runner", basic = "reference", target = "Runner", required = true, label = "runners.dispatch.runner" },
+  # The run it carries: a reference to a build-run (fs-module-build) or a workflow run (fs-module-workflow).
+  { name = "run", basic = "text", required = true, label = "runners.dispatch.run" },
+  # The commit the run is for (the result is read by run id AND its head must equal this commit, else refused).
+  { name = "commit", basic = "text", required = true, label = "runners.dispatch.commit" },
+  { name = "state", basic = "choice", choices = ["sent", "running", "done", "failed", "lost"], required = true, label = "runners.dispatch.state" },
+  { name = "sent-at", basic = "text", label = "runners.dispatch.sent-at" },
+  # The answer: a reference to the result object of the run (findings are fs-object-finding objects, by reference).
+  { name = "result", basic = "text", label = "runners.dispatch.result" },
+]
+# NATIVES (next head): the runner choice (a Filter operator), `send` (the consent of the run's own word, the allow list of workflows, the pinned commit, a commit that is 40 hex characters), the state `lost` after the time limit.
+
+# Native words (registered on the host by the module): `send` carries the SAME consent the run's own word needs (a runner never widens what the caller may do).
+[[commands]]
+capability = "runners.send"
+object = "Dispatch"
+activity = "Create"
+human_only = true
+label = "runners.cmd.send"
+access = "write"
+
+[[commands]]
+capability = "runners.cancel"
+object = "Dispatch"
+activity = "Update"
+human_only = true
+label = "runners.cmd.cancel"
+access = "write"
+expect = "required"
+question = "runners.ask.cancel-dispatch"
