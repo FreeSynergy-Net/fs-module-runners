@@ -44,7 +44,7 @@ fn parse(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
             "--limit" => {
                 a.limit = value
                     .parse()
-                    .map_err(|_| "--limit is a number of seconds".to_owned())?
+                    .map_err(|_| "--limit is a number of seconds".to_owned())?;
             }
             other => return Err(format!("unknown flag {other}")),
         }
