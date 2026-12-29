@@ -1,0 +1,80 @@
+# The proof callers of the new build environment (step 2 of the proof run): "check a repository" on Linux AND Windows, started by hand or by the `github-actions`
+# kind of this module (workflow_dispatch). It checks out the repository `repository` at the full commit `ref` and runs the gates of the tool pinned below on it.
+# The result is the exit code of each job and the gate list in its step summary; the run's head sha is the sha of THIS workflow file, the checked commit is named in the run name.
+# Rules: read only (contents: read), no secrets, no persisted credentials, every internal ref pinned by a full sha, one run per repository and commit, a timeout on every job.
+name: check-repository
+run-name: check-repository ${{ inputs.repository }}@${{ inputs.ref }}
+on:
+  workflow_dispatch:
+    inputs:
+      repository: { type: string, required: true, description: "FreeSynergy-Net/<repo> to check (a public repo of the organisation)" }
+      ref: { type: string, required: true, description: "the FULL 40-digit commit sha to check (never a branch name)" }
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-repository-${{ inputs.repository }}-${{ inputs.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  inputs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: The inputs are what they say
+        env:
+          REPOSITORY: ${{ inputs.repository }}
+          REF: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          [[ "$REPOSITORY" =~ ^FreeSynergy-Net/[A-Za-z0-9._-]+$ ]] || { echo "::error::repository must be FreeSynergy-Net/<repo>"; exit 1; }
+          [[ "$REF" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::ref must be a full 40-digit lowercase commit sha"; exit 1; }
+          echo "checking $REPOSITORY at $REF" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  linux:
+    needs: inputs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.repository }}
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: FreeSynergy-Net/fs-tool-release/actions/setup-rust@9b9da9dc7fde5b3bbd4ce3bbc3f0ab21d9aec442
+        with:
+          toolchain: pinned
+          components: rustfmt,clippy
+          cache-key: check-repository-linux
+      - uses: FreeSynergy-Net/fs-tool-release/actions/gates@9b9da9dc7fde5b3bbd4ce3bbc3f0ab21d9aec442
+        with:
+          profile: quick
+
+  windows:
+    needs: inputs
+    runs-on: windows-2022
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.repository }}
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: FreeSynergy-Net/fs-tool-release/actions/setup-rust@9b9da9dc7fde5b3bbd4ce3bbc3f0ab21d9aec442
+        with:
+          toolchain: pinned
+          components: rustfmt,clippy
+          cache-key: check-repository-windows
+      - uses: FreeSynergy-Net/fs-tool-release/actions/gates@9b9da9dc7fde5b3bbd4ce3bbc3f0ab21d9aec442
+        with:
+          profile: quick
