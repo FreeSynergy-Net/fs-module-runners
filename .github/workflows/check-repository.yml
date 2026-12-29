@@ -2,6 +2,8 @@
 # kind of this module (workflow_dispatch). It checks out the repository `repository` at the full commit `ref` and runs the gates of the tool pinned below on it.
 # The result is the exit code of each job and the gate list in its step summary; the run's head sha is the sha of THIS workflow file, the checked commit is named in the run name.
 # Rules: read only (contents: read), no secrets, no persisted credentials, every internal ref pinned by a full sha, one run per repository and commit, a timeout on every job.
+# NOT the CI of the checked commit: the checked repository and sha live only in the run name and the summary (the head sha of this run is the sha of THIS repo's main), so a reader of
+# CI by commit (HostCiRead) must never count this run as the CI of that commit. No cache is used (setup-rust `cache: false`): the checked code could plant it.
 name: check-repository
 run-name: check-repository ${{ inputs.repository }}@${{ inputs.ref }}
 on:
@@ -26,13 +28,20 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Both setup-rust steps run without a cache (a row of this workflow)
+        run: |
+          set -euo pipefail
+          [ "$(grep -c '^          cache: false' .github/workflows/check-repository.yml)" = 2 ] || { echo "::error::both setup-rust steps must set cache: false"; exit 1; }
       - name: The inputs are what they say
         env:
           REPOSITORY: ${{ inputs.repository }}
           REF: ${{ inputs.ref }}
         run: |
           set -euo pipefail
-          [[ "$REPOSITORY" =~ ^FreeSynergy-Net/[A-Za-z0-9._-]+$ ]] || { echo "::error::repository must be FreeSynergy-Net/<repo>"; exit 1; }
+          [[ "$REPOSITORY" =~ ^FreeSynergy-Net/[A-Za-z0-9_-][A-Za-z0-9._-]*$ ]] || { echo "::error::repository must be FreeSynergy-Net/<repo>"; exit 1; }
           [[ "$REF" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::ref must be a full 40-digit lowercase commit sha"; exit 1; }
           echo "checking $REPOSITORY at $REF" | tee -a "$GITHUB_STEP_SUMMARY"
 
@@ -47,11 +56,18 @@ jobs:
           ref: ${{ inputs.ref }}
           persist-credentials: false
           fetch-depth: 0
+      - name: The commit is on a branch of the repository (a sha that only a fork network holds is refused)
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          [ -n "$(git branch -r --contains "$REF")" ] || { echo "::error::no branch of the repository contains $REF"; exit 1; }
       - uses: FreeSynergy-Net/fs-tool-release/actions/setup-rust@9b9da9dc7fde5b3bbd4ce3bbc3f0ab21d9aec442
         with:
           toolchain: pinned
           components: rustfmt,clippy
           cache-key: check-repository-linux
+          cache: false # the checked code holds the runner cache token: a restored cache could be planted by a hostile commit, the cold run is the evidence (a CI row greps for this line)
       - uses: FreeSynergy-Net/fs-tool-release/actions/gates@9b9da9dc7fde5b3bbd4ce3bbc3f0ab21d9aec442
         with:
           profile: quick
@@ -70,11 +86,18 @@ jobs:
           ref: ${{ inputs.ref }}
           persist-credentials: false
           fetch-depth: 0
+      - name: The commit is on a branch of the repository (a sha that only a fork network holds is refused)
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          [ -n "$(git branch -r --contains "$REF")" ] || { echo "::error::no branch of the repository contains $REF"; exit 1; }
       - uses: FreeSynergy-Net/fs-tool-release/actions/setup-rust@9b9da9dc7fde5b3bbd4ce3bbc3f0ab21d9aec442
         with:
           toolchain: pinned
           components: rustfmt,clippy
           cache-key: check-repository-windows
+          cache: false # the checked code holds the runner cache token: a restored cache could be planted by a hostile commit, the cold run is the evidence (a CI row greps for this line)
       - uses: FreeSynergy-Net/fs-tool-release/actions/gates@9b9da9dc7fde5b3bbd4ce3bbc3f0ab21d9aec442
         with:
           profile: quick
