@@ -1,4 +1,4 @@
-# Labels of the runners sheet (commands.toml); source of truth for the texts.
+# Labels of the runners sheet (sheet/commands.toml); source of truth for the texts.
 runners.ask.cancel-dispatch = Cancel this dispatch? The run on the runner is asked to stop.
 runners.ask.delete-runner = Delete this runner? Its dispatches stay as a record.
 runners.dispatch = Dispatch
