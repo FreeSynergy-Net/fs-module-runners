@@ -6,7 +6,7 @@ use crate::{Refusal, commit};
 /// One allowed workflow: its path and the full commit it is pinned to.
 #[derive(Debug, Clone, Copy)]
 pub struct Allowed<'a> {
-    /// The workflow file (for example `.github/workflows/check.yml`).
+    /// The workflow file (the file name, for example `check.yml`).
     pub workflow: &'a str,
     /// The commit it is allowed at.
     pub commit: &'a str,
@@ -53,7 +53,7 @@ mod tests {
     const C1: &str = "0123456789abcdef0123456789abcdef01234567";
     const C2: &str = "fedcba9876543210fedcba9876543210fedcba98";
     const LIST: [Allowed<'static>; 1] = [Allowed {
-        workflow: ".github/workflows/check.yml",
+        workflow: "check.yml",
         commit: C1,
     }];
 
@@ -66,20 +66,17 @@ mod tests {
 
     #[test]
     fn only_a_listed_workflow_at_its_pinned_commit_is_sent() {
+        assert_eq!(check_workflow(&LIST, "check.yml", C1), Ok(()));
         assert_eq!(
-            check_workflow(&LIST, ".github/workflows/check.yml", C1),
-            Ok(())
-        );
-        assert_eq!(
-            check_workflow(&LIST, ".github/workflows/check.yml", C2),
+            check_workflow(&LIST, "check.yml", C2),
             Err(Refusal::WorkflowNotAllowed)
         );
         assert_eq!(
-            check_workflow(&LIST, ".github/workflows/release.yml", C1),
+            check_workflow(&LIST, "release.yml", C1),
             Err(Refusal::WorkflowNotAllowed)
         );
         assert_eq!(
-            check_workflow(&LIST, ".github/workflows/check.yml", "main"),
+            check_workflow(&LIST, "check.yml", "main"),
             Err(Refusal::CommitNotFull)
         );
     }

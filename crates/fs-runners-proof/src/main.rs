@@ -12,7 +12,7 @@ use fs_module_runners_natives::commit::check_full;
 use fs_module_runners_natives::name::dispatch_name;
 use fs_module_runners_natives::state::State;
 
-const USAGE: &str = "usage: fs-runners-proof --commit <40 hex> [--local <checkout> [--fs-build <binary>]] [--github <owner/repo> --ref <branch> --workflows <a.yml,b.yml> [--limit <seconds>]]";
+const USAGE: &str = "usage: fs-runners-proof --commit <40 hex> [--local <checkout> [--fs-build <binary>]] [--github <owner/repo> --ref <branch> --workflows <a.yml,b.yml> [--limit <seconds>] [--gh <program>] [--poll <seconds>]]";
 
 /// What the command line asked for.
 #[derive(Default)]
@@ -24,6 +24,8 @@ struct Args {
     git_ref: String,
     workflows: Vec<String>,
     limit: u64,
+    gh: String,
+    poll: u64,
 }
 
 fn parse(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
@@ -41,6 +43,12 @@ fn parse(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
             "--github" => a.github = Some(value),
             "--ref" => a.git_ref = value,
             "--workflows" => a.workflows = value.split(',').map(str::to_owned).collect(),
+            "--gh" => a.gh = value,
+            "--poll" => {
+                a.poll = value
+                    .parse()
+                    .map_err(|_| "--poll is a number of seconds".to_owned())?
+            }
             "--limit" => {
                 a.limit = value
                     .parse()
@@ -71,7 +79,17 @@ fn run(a: &Args) -> Result<bool, String> {
         for workflow in &a.workflows {
             let name = dispatch_name("github-actions", &format!("{repo}/{workflow}"), 1)
                 .map_err(|_| "attempt".to_owned())?;
-            let (state, detail) = github::check(repo, workflow, &a.git_ref, &a.commit, a.limit);
+            let (state, detail) = github::check(
+                &github::Tool {
+                    gh: &a.gh,
+                    poll: a.poll,
+                },
+                repo,
+                workflow,
+                &a.git_ref,
+                &a.commit,
+                a.limit,
+            );
             all_done &= state == State::Done;
             report(&name, state, &detail);
         }
