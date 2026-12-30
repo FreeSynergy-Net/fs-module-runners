@@ -132,8 +132,16 @@ pub fn check(
             "refused: the workflow is not on the allow list at this commit".into(),
         );
     }
-    let before = recent(bin, repo, workflow, git_ref)
-        .map_or(0, |runs| runs.iter().map(|r| r.id).max().unwrap_or(0));
+    // fail closed: without the read before the dispatch an older run of the same commit could count as ours
+    let before = match recent(bin, repo, workflow, git_ref) {
+        Ok(runs) => runs.iter().map(|r| r.id).max().unwrap_or(0),
+        Err(e) => {
+            return (
+                State::Failed,
+                format!("no read of the runs before the dispatch: {e}"),
+            );
+        }
+    };
     let mut dispatch = vec!["workflow", "run", workflow, "-R", repo, "--ref", git_ref];
     for input in tool.inputs {
         dispatch.extend(["-f", input.as_str()]);

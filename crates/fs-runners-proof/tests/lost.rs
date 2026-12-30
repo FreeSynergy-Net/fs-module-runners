@@ -43,8 +43,11 @@ fn run(gh: &str, workflow: &str) -> (bool, String) {
 #[test]
 fn a_gh_that_keeps_failing_ends_in_lost() {
     let dir = tempdir("lost");
-    // the dispatch itself works, every read of the run fails
-    let gh = fake_gh(&dir, "[ \"$1\" = workflow ] && exit 0\nexit 1");
+    // the dispatch works, the read before it works (no run yet), every later read of the run fails
+    let gh = fake_gh(
+        &dir,
+        "[ \"$1\" = workflow ] && exit 0\nd=$(dirname \"$0\"); if [ -f \"$d/seen\" ]; then exit 1; fi\ntouch \"$d/seen\"; echo '[]'",
+    );
     let (ok, out) = run(&gh, "check.yml");
     assert!(!ok);
     assert!(out.contains("Lost"), "{out}");
@@ -83,4 +86,21 @@ fn a_foreign_run_that_stays_newest_does_not_hide_ours() {
     let (_, out) = run(&gh, "check.yml");
     // ours is found although the foreign run is newest: the answer names run 5, never "no end within the limit"
     assert!(out.contains("run 5"), "{out}");
+}
+
+#[test]
+fn a_failed_read_before_the_dispatch_fails_closed_and_nothing_is_dispatched() {
+    let dir = tempdir("before");
+    // every call fails, a dispatch would leave the marker `dispatched`
+    let gh = fake_gh(
+        &dir,
+        "[ \"$1\" = workflow ] && touch \"$(dirname \"$0\")/dispatched\"\nexit 1",
+    );
+    let (ok, out) = run(&gh, "check.yml");
+    assert!(!ok);
+    assert!(out.contains("Failed"), "{out}");
+    assert!(
+        !dir.join("dispatched").exists(),
+        "a dispatch was sent without the read before it"
+    );
 }
