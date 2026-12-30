@@ -16,11 +16,18 @@ pub struct Tool<'a> {
     pub gh: &'a str,
     /// Seconds between two reads.
     pub poll: u64,
+    /// More allow-list lines (`<workflow file> <40 hex commit>`) given on the command line (the commit of the reviewed main that runs the proof).
+    pub allow: &'a [String],
+    /// The inputs of the dispatched workflow (`key=value`).
+    pub inputs: &'a [String],
+    /// The commit the run itself must be on (the head commit of the dispatched run); the checked commit is a workflow input.
+    pub pin: &'a str,
 }
 
-fn allowed() -> Vec<Allowed<'static>> {
+fn allowed(extra: &[String]) -> Vec<Allowed<'_>> {
     ALLOW
         .lines()
+        .chain(extra.iter().map(String::as_str))
         .filter(|l| !l.starts_with('#'))
         .filter_map(|l| l.split_once(' '))
         .map(|(workflow, commit)| Allowed {
@@ -54,6 +61,7 @@ struct Run {
     head: String,
     status: String,
     conclusion: String,
+    title: String,
 }
 
 /// The newest dispatched run of the workflow on the branch.
@@ -74,7 +82,7 @@ fn newest(bin: &str, repo: &str, workflow: &str, git_ref: &str) -> Result<Run, S
             "--limit",
             "1",
             "--json",
-            "databaseId,headSha,status,conclusion",
+            "databaseId,headSha,status,conclusion,displayTitle",
         ],
     )?;
     let v: serde_json::Value = serde_json::from_str(&json).map_err(|e| e.to_string())?;
@@ -93,6 +101,7 @@ fn newest(bin: &str, repo: &str, workflow: &str, git_ref: &str) -> Result<Run, S
         head: text("headSha"),
         status: text("status"),
         conclusion: text("conclusion"),
+        title: text("displayTitle"),
     })
 }
 
@@ -106,17 +115,18 @@ pub fn check(
     limit: u64,
 ) -> (State, String) {
     let bin = tool.gh;
-    if check_workflow(&allowed(), workflow, commit).is_err() {
+    if check_workflow(&allowed(tool.allow), workflow, tool.pin).is_err() {
         return (
             State::Failed,
             "refused: the workflow is not on the allow list at this commit".into(),
         );
     }
     let before = newest(bin, repo, workflow, git_ref).map_or(0, |r| r.id);
-    if let Err(e) = gh(
-        bin,
-        &["workflow", "run", workflow, "-R", repo, "--ref", git_ref],
-    ) {
+    let mut dispatch = vec!["workflow", "run", workflow, "-R", repo, "--ref", git_ref];
+    for input in tool.inputs {
+        dispatch.extend(["-f", input.as_str()]);
+    }
+    if let Err(e) = gh(bin, &dispatch) {
         return (State::Failed, format!("dispatch failed: {e}"));
     }
     let (sent_at, begun) = (now(), Instant::now());
@@ -132,7 +142,11 @@ pub fn check(
         if run.id == 0 || run.id == before {
             continue;
         }
-        if check_answer(commit, &run.head).is_err() {
+        // a run of another commit or a run whose name does not name the checked commit is not ours: wait on
+        if !run.title.contains(commit) {
+            continue;
+        }
+        if check_answer(tool.pin, &run.head).is_err() {
             return (
                 State::Failed,
                 format!(

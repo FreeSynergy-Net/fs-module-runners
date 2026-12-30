@@ -12,7 +12,7 @@ use fs_module_runners_natives::commit::check_full;
 use fs_module_runners_natives::name::dispatch_name;
 use fs_module_runners_natives::state::State;
 
-const USAGE: &str = "usage: fs-runners-proof --commit <40 hex> [--local <checkout> [--fs-build <binary>]] [--github <owner/repo> --ref <branch> --workflows <a.yml,b.yml> [--limit <seconds>] [--gh <program>] [--poll <seconds>]]";
+const USAGE: &str = "usage: fs-runners-proof --commit <40 hex> [--local <checkout> [--fs-build <binary>]] [--github <owner/repo> --ref <branch> --workflows <a.yml,b.yml> [--limit <seconds>] [--gh <program>] [--poll <seconds>] [--allow <workflow commit>]... [--input key=value]... [--pin <commit of the dispatched run>]]";
 
 /// What the command line asked for.
 #[derive(Default)]
@@ -26,6 +26,9 @@ struct Args {
     limit: u64,
     gh: String,
     poll: u64,
+    allow: Vec<String>,
+    inputs: Vec<String>,
+    pin: String,
 }
 
 fn parse(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
@@ -44,6 +47,9 @@ fn parse(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
             "--ref" => a.git_ref = value,
             "--workflows" => a.workflows = value.split(',').map(str::to_owned).collect(),
             "--gh" => a.gh = value,
+            "--allow" => a.allow.push(value),
+            "--input" => a.inputs.push(value),
+            "--pin" => a.pin = value,
             "--poll" => {
                 a.poll = value
                     .parse()
@@ -57,6 +63,11 @@ fn parse(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
             other => return Err(format!("unknown flag {other}")),
         }
     }
+    if a.pin.is_empty() {
+        a.pin.clone_from(&a.commit);
+    }
+    check_full(&a.pin)
+        .map_err(|_| "--pin must be a full commit id (40 lowercase hex)".to_owned())?;
     check_full(&a.commit)
         .map_err(|_| "--commit must be a full commit id (40 lowercase hex)".to_owned())?;
     Ok(a)
@@ -83,6 +94,9 @@ fn run(a: &Args) -> Result<bool, String> {
                 &github::Tool {
                     gh: &a.gh,
                     poll: a.poll,
+                    allow: &a.allow,
+                    inputs: &a.inputs,
+                    pin: &a.pin,
                 },
                 repo,
                 workflow,
