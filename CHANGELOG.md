@@ -2,6 +2,10 @@
 
 Version = tag.
 
+## Unreleased
+
+- Workflow (AI-assisted by Claude Sonnet 5.5; Added): `verify-rpm-repo.yml` (workflow_dispatch, read only, no secrets): in a Fedora container pinned by digest, dnf5 reads an rpm repository directory and `repoquery` must find the named package; with `repo_gpgcheck` on, dnf itself checks `repomd.xml.asc` against the given key, so a missing or wrong metadata signature stops the run. The rpm half of the publish proof.
+
 ## 0.1.0
 
 Working version, only lightly tested, may change.

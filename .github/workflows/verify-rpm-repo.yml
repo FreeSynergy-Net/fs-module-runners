@@ -1,0 +1,74 @@
+# Step 9 of the publish proof, the RPM REPOSITORY half: the oracle is the same program an installing person runs. In a Fedora container (pinned by digest) dnf5 reads the repository
+# `repo_url` (a directory that holds `repodata/`), and the package named by `package` must be found by `repoquery`. With `repo_gpgcheck` on, dnf itself checks `repomd.xml.asc` against the
+# key `gpgkey_url` while it reads the metadata, so a missing, wrong or tampered metadata signature stops the run (that refusal is the row to look for). With it off (an unsigned preview) the
+# run proves that the index is readable and lists the package.
+# Rules: read only (contents: read), no secrets, no checkout, no cache, a timeout on the job, the container image pinned by digest, the inputs checked before they reach a file.
+name: verify-rpm-repo
+run-name: verify-rpm-repo ${{ inputs.package }} gpgcheck=${{ inputs.repo_gpgcheck }}
+on:
+  workflow_dispatch:
+    inputs:
+      repo_url: { type: string, required: true, description: "https URL of the directory that holds repodata/ (ends with /)" }
+      package: { type: string, required: true, description: "the rpm package name that repoquery must find" }
+      gpgkey_url: { type: string, required: false, default: "", description: "https URL of the public key (needed when repo_gpgcheck is on)" }
+      repo_gpgcheck: { type: boolean, required: false, default: false, description: "dnf checks repomd.xml.asc against gpgkey_url" }
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-rpm-repo-${{ inputs.package }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # Fedora container, pinned by digest (multi-arch index); the same image the publish workflow of Repository uses for its rpm checks.
+    container: registry.fedoraproject.org/fedora:45@sha256:e203b4174f6a2ce6c160ddc4917d85e6bfce32dfc610d953b355d63ec4c17909
+    steps:
+      - name: The inputs are what they say
+        env:
+          REPO_URL: ${{ inputs.repo_url }}
+          PACKAGE: ${{ inputs.package }}
+          GPGKEY_URL: ${{ inputs.gpgkey_url }}
+          GPGCHECK: ${{ inputs.repo_gpgcheck }}
+        run: |
+          set -euo pipefail
+          [[ "$REPO_URL" =~ ^https://[A-Za-z0-9._-]+(:[0-9]+)?/[A-Za-z0-9._~/%+-]*/$ ]] || { echo "::error::repo_url must be an https URL that ends with /"; exit 1; }
+          case "$REPO_URL" in */./*|*/../*) echo "::error::repo_url must not hold a dot-only part"; exit 1 ;; esac
+          [[ "$PACKAGE" =~ ^[A-Za-z0-9][A-Za-z0-9._+-]*$ ]] || { echo "::error::package has an unexpected shape"; exit 1; }
+          if [ "$GPGCHECK" = true ]; then
+            [[ "$GPGKEY_URL" =~ ^https://[A-Za-z0-9._-]+(:[0-9]+)?/[A-Za-z0-9._~/%+-]+$ ]] || { echo "::error::repo_gpgcheck needs an https gpgkey_url"; exit 1; }
+          fi
+      - name: Write the repository file
+        env:
+          REPO_URL: ${{ inputs.repo_url }}
+          GPGKEY_URL: ${{ inputs.gpgkey_url }}
+          GPGCHECK: ${{ inputs.repo_gpgcheck }}
+        run: |
+          set -euo pipefail
+          {
+            echo "[verify]"
+            echo "name=verify"
+            echo "baseurl=$REPO_URL"
+            echo "enabled=1"
+            echo "gpgcheck=0"
+            if [ "$GPGCHECK" = true ]; then
+              echo "repo_gpgcheck=1"
+              echo "gpgkey=$GPGKEY_URL"
+            else
+              echo "repo_gpgcheck=0"
+            fi
+          } > /etc/yum.repos.d/verify.repo
+          cat /etc/yum.repos.d/verify.repo
+      - name: dnf5 reads the metadata and finds the package
+        env:
+          PACKAGE: ${{ inputs.package }}
+          GPGCHECK: ${{ inputs.repo_gpgcheck }}
+        run: |
+          set -euo pipefail
+          dnf5 --assumeyes --disablerepo='*' --enablerepo=verify makecache
+          found=$(dnf5 --disablerepo='*' --enablerepo=verify repoquery --queryformat '%{name}-%{version}-%{release}.%{arch}\n' "$PACKAGE")
+          [ -n "$found" ] || { echo "::error::repoquery found no package $PACKAGE"; exit 1; }
+          { echo "repoquery $PACKAGE (repo_gpgcheck=$GPGCHECK, this run: ${GITHUB_SHA}):"; echo "$found"; } | tee -a "$GITHUB_STEP_SUMMARY"
