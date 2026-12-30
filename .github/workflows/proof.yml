@@ -2,6 +2,7 @@
 # to the kind `github-actions`: it dispatches `check-repository.yml` of THIS repository (a job token reaches only its own repository) with the repository and the
 # full commit to check, reads that run by id and requires its head commit to be the commit this proof runs on (a reviewed commit of main) and its run name to
 # name the checked commit. The result is the printed state of the dispatch (summary and artifact). Read only except the one workflow dispatch; no secrets.
+# A dispatch from a branch other than main starts no job (the job runs only on refs/heads/main); the proof then fails closed on the head check.
 # NOT the CI of the checked commit (see check-repository.yml).
 name: proof
 run-name: proof ${{ inputs.repository }}@${{ inputs.ref }}

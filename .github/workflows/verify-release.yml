@@ -50,6 +50,8 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$BASE" =~ ^https://raw\.githubusercontent\.com/FreeSynergy-Net/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/crates/$ ]] || { echo "::error::index_base must be https://raw.githubusercontent.com/FreeSynergy-Net/<repo>/<branch>/crates/"; exit 1; }
+          # a part made only of dots is a dot segment: curl and cargo drop it and the read would leave the repository
+          case "$BASE" in */./*|*/../*|*/.../*) echo "::error::index_base must not hold a dot-only part"; exit 1 ;; esac
           [[ "$CRATE" =~ ^[a-z][a-z0-9_-]*$ ]] || { echo "::error::crate has an unexpected shape"; exit 1; }
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "::error::version has an unexpected shape"; exit 1; }
           [[ "$CKSUM" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::cksum must be 64 lowercase hex digits"; exit 1; }
@@ -71,7 +73,7 @@ jobs:
           curl --fail --silent --show-error --retry 5 --retry-all-errors "${BASE}${path}" -o index-file
           got=$(jq -r --arg v "$VERSION" 'select(.vers == $v) | .cksum' index-file)
           [ "$got" = "$CKSUM" ] || { echo "::error::the index names cksum '$got' for $CRATE $VERSION, not $CKSUM"; exit 1; }
-          echo "index file ${BASE}${path}: $CRATE $VERSION cksum $got" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "index file ${BASE}${path}: $CRATE $VERSION cksum $got (this run: ${GITHUB_SHA})" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: cargo fetch from the sparse index in a throw-away cargo home, the downloaded crate has the cksum
         env:
           BASE: ${{ inputs.index_base }}
