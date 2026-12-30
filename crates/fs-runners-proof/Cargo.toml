@@ -1,0 +1,21 @@
+[package]
+name = "fs-runners-proof"
+description = "TEMPORARY proof of the runners module: sends a check to the local build queue and to GitHub Actions and reads the result back; replaced by the workflow run of the workflow module"
+version.workspace = true
+authors.workspace = true
+repository.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "fs-runners-proof"
+path = "src/main.rs"
+
+[dependencies]
+fs-module-runners-natives = { path = "../fs-module-runners-natives" }
+serde_json = "1"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }

@@ -23,8 +23,9 @@ jobs:
       packages: write
     uses: FreeSynergy-Net/fs-tool-release/.github/workflows/release.yml@9b9da9dc7fde5b3bbd4ce3bbc3f0ab21d9aec442
     with:
-      kind: module                  # module data mode: a sheet module has no binary (commands.toml + metainfo.xml, no Cargo.toml)
-      # binaries stays EMPTY
+      kind: module                  # module data mode: a sheet module has no binary (commands.toml + metainfo.xml)
+      # binaries stays EMPTY: the one crate of this repo is a library of rules (publish = false), no binary
+      ignore-binaries: '*'
       name: runners            # release title "<name> <tag>" (default - repository name)
       # working-directory: "."
       # dry-run: false

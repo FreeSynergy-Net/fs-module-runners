@@ -1,0 +1,4 @@
+# The workflows the proof may dispatch, each at the exact commit it is allowed at: `<workflow file> <40 hex commit>`.
+# Nothing is dispatched that is not listed here (the list is data, a guard object later).
+check.yml d97b20940fba8209c18d80dd30e6c49a432e2e4f
+windows.yml d97b20940fba8209c18d80dd30e6c49a432e2e4f
