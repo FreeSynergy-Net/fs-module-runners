@@ -64,8 +64,8 @@ struct Run {
     title: String,
 }
 
-/// The newest dispatched run of the workflow on the branch.
-fn newest(bin: &str, repo: &str, workflow: &str, git_ref: &str) -> Result<Run, String> {
+/// The dispatched runs of the workflow on the branch, newest first (the last 20: a run of another commit that stays newest must not hide ours).
+fn recent(bin: &str, repo: &str, workflow: &str, git_ref: &str) -> Result<Vec<Run>, String> {
     let json = gh(
         bin,
         &[
@@ -80,29 +80,40 @@ fn newest(bin: &str, repo: &str, workflow: &str, git_ref: &str) -> Result<Run, S
             "--event",
             "workflow_dispatch",
             "--limit",
-            "1",
+            "20",
             "--json",
             "databaseId,headSha,status,conclusion,displayTitle",
         ],
     )?;
     let v: serde_json::Value = serde_json::from_str(&json).map_err(|e| e.to_string())?;
-    let r = v.get(0).ok_or("no dispatched run found")?;
-    let text = |k: &str| {
-        r.get(k)
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or("")
-            .to_owned()
-    };
-    Ok(Run {
-        id: r
-            .get("databaseId")
-            .and_then(serde_json::Value::as_u64)
-            .unwrap_or(0),
-        head: text("headSha"),
-        status: text("status"),
-        conclusion: text("conclusion"),
-        title: text("displayTitle"),
-    })
+    let list = v.as_array().ok_or("no list of runs")?;
+    Ok(list
+        .iter()
+        .map(|r| {
+            let text = |k: &str| {
+                r.get(k)
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("")
+                    .to_owned()
+            };
+            Run {
+                id: r
+                    .get("databaseId")
+                    .and_then(serde_json::Value::as_u64)
+                    .unwrap_or(0),
+                head: text("headSha"),
+                status: text("status"),
+                conclusion: text("conclusion"),
+                title: text("displayTitle"),
+            }
+        })
+        .collect())
+}
+
+/// The newest run that is newer than `before` and whose name names the checked commit (a run of another commit is not ours).
+fn ours(runs: Vec<Run>, before: u64, commit: &str) -> Option<Run> {
+    runs.into_iter()
+        .find(|r| r.id != 0 && r.id > before && r.title.contains(commit))
 }
 
 /// Dispatches `workflow` of `repo` on `git_ref` and waits for its end.
@@ -121,7 +132,8 @@ pub fn check(
             "refused: the workflow is not on the allow list at this commit".into(),
         );
     }
-    let before = newest(bin, repo, workflow, git_ref).map_or(0, |r| r.id);
+    let before = recent(bin, repo, workflow, git_ref)
+        .map_or(0, |runs| runs.iter().map(|r| r.id).max().unwrap_or(0));
     let mut dispatch = vec!["workflow", "run", workflow, "-R", repo, "--ref", git_ref];
     for input in tool.inputs {
         dispatch.extend(["-f", input.as_str()]);
@@ -136,16 +148,12 @@ pub fn check(
             return (State::Lost, "no end within the limit".into());
         }
         std::thread::sleep(Duration::from_secs(tool.poll));
-        let Ok(run) = newest(bin, repo, workflow, git_ref) else {
+        let Ok(runs) = recent(bin, repo, workflow, git_ref) else {
             continue;
         };
-        if run.id == 0 || run.id == before {
+        let Some(run) = ours(runs, before, commit) else {
             continue;
-        }
-        // a run of another commit or a run whose name does not name the checked commit is not ours: wait on
-        if !run.title.contains(commit) {
-            continue;
-        }
+        };
         if check_answer(tool.pin, &run.head).is_err() {
             return (
                 State::Failed,

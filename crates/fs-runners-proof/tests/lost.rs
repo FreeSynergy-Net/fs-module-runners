@@ -66,3 +66,21 @@ fn tempdir(name: &str) -> std::path::PathBuf {
     fs::create_dir_all(&dir).unwrap();
     dir
 }
+
+#[test]
+fn a_foreign_run_that_stays_newest_does_not_hide_ours() {
+    let dir = tempdir("foreign");
+    // the list holds a newer foreign run (id 9, other commit) and ours (id 5, named with the commit); the first read, before the dispatch, sees no run
+    let list = format!(
+        "[{{\\\"databaseId\\\":9,\\\"headSha\\\":\\\"x\\\",\\\"status\\\":\\\"in_progress\\\",\\\"conclusion\\\":\\\"\\\",\\\"displayTitle\\\":\\\"proof other\\\"}},{{\\\"databaseId\\\":5,\\\"headSha\\\":\\\"{COMMIT}\\\",\\\"status\\\":\\\"completed\\\",\\\"conclusion\\\":\\\"success\\\",\\\"displayTitle\\\":\\\"check {COMMIT}\\\"}}]"
+    );
+    let gh = fake_gh(
+        &dir,
+        &format!(
+            "[ \"$1\" = workflow ] && exit 0\nd=$(dirname \"$0\"); if [ -f \"$d/seen\" ]; then echo \"{list}\"; else touch \"$d/seen\"; echo '[]'; fi"
+        ),
+    );
+    let (_, out) = run(&gh, "check.yml");
+    // ours is found although the foreign run is newest: the answer names run 5, never "no end within the limit"
+    assert!(out.contains("run 5"), "{out}");
+}
