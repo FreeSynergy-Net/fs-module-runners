@@ -1,0 +1,95 @@
+# Step 9 of the proof run of the new release tool, the FETCH half: on Linux AND Windows a throw-away cargo home with the sparse index `index_base` runs `cargo fetch` of one crate version, and the downloaded
+# `.crate` must have the sha256 `cksum` (the one of the package step) AND the cksum the index file of that version names. The signature half is added when the sign operator exists (it needs its binary).
+# Rules: read only (contents: read), no secrets, no persisted credentials, every internal ref pinned by a full sha, a timeout on every job, no cache, a throw-away CARGO_HOME under RUNNER_TEMP.
+name: verify-release
+run-name: verify-release ${{ inputs.crate }} ${{ inputs.version }} ${{ inputs.cksum }}
+on:
+  workflow_dispatch:
+    inputs:
+      index_base: { type: string, required: true, description: "the sparse index base, https://raw.githubusercontent.com/FreeSynergy-Net/<repo>/<branch>/crates/ (without the sparse+ prefix)" }
+      crate: { type: string, required: true, description: "the crate name" }
+      version: { type: string, required: true, description: "the exact version, for example 0.1.0-proof.1" }
+      cksum: { type: string, required: true, description: "the 64-digit sha256 of the .crate of the package step" }
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-release-${{ inputs.crate }}-${{ inputs.version }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  fetch:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: FreeSynergy-Net/fs-tool-release/actions/setup-rust@9b9da9dc7fde5b3bbd4ce3bbc3f0ab21d9aec442
+        with:
+          toolchain: pinned
+          cache-key: verify-release
+          cache: false
+      - name: The inputs are what they say
+        env:
+          BASE: ${{ inputs.index_base }}
+          CRATE: ${{ inputs.crate }}
+          VERSION: ${{ inputs.version }}
+          CKSUM: ${{ inputs.cksum }}
+        run: |
+          set -euo pipefail
+          [[ "$BASE" =~ ^https://raw\.githubusercontent\.com/FreeSynergy-Net/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/crates/$ ]] || { echo "::error::index_base must be https://raw.githubusercontent.com/FreeSynergy-Net/<repo>/<branch>/crates/"; exit 1; }
+          [[ "$CRATE" =~ ^[a-z][a-z0-9_-]*$ ]] || { echo "::error::crate has an unexpected shape"; exit 1; }
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "::error::version has an unexpected shape"; exit 1; }
+          [[ "$CKSUM" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::cksum must be 64 lowercase hex digits"; exit 1; }
+      - name: The index file names the same cksum
+        env:
+          BASE: ${{ inputs.index_base }}
+          CRATE: ${{ inputs.crate }}
+          VERSION: ${{ inputs.version }}
+          CKSUM: ${{ inputs.cksum }}
+        run: |
+          set -euo pipefail
+          n=${#CRATE}
+          case $n in
+            1) path="1/$CRATE" ;;
+            2) path="2/$CRATE" ;;
+            3) path="3/${CRATE:0:1}/$CRATE" ;;
+            *) path="${CRATE:0:2}/${CRATE:2:2}/$CRATE" ;;
+          esac
+          curl --fail --silent --show-error --retry 5 --retry-all-errors "${BASE}${path}" -o index-file
+          got=$(jq -r --arg v "$VERSION" 'select(.vers == $v) | .cksum' index-file)
+          [ "$got" = "$CKSUM" ] || { echo "::error::the index names cksum '$got' for $CRATE $VERSION, not $CKSUM"; exit 1; }
+          echo "index file ${BASE}${path}: $CRATE $VERSION cksum $got" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: cargo fetch from the sparse index in a throw-away cargo home, the downloaded crate has the cksum
+        env:
+          BASE: ${{ inputs.index_base }}
+          CRATE: ${{ inputs.crate }}
+          VERSION: ${{ inputs.version }}
+          CKSUM: ${{ inputs.cksum }}
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/verify-release"
+          mkdir -p "$work/src" "$work/cargo-home"
+          printf '[package]\nname = "verify-release-probe"\nversion = "0.0.0"\nedition = "2021"\npublish = false\n\n[dependencies]\n%s = { version = "=%s", registry = "freesynergy" }\n' "$CRATE" "$VERSION" > "$work/Cargo.toml"
+          : > "$work/src/lib.rs"
+          cd "$work"
+          export CARGO_HOME="$work/cargo-home"
+          export CARGO_REGISTRIES_FREESYNERGY_INDEX="sparse+$BASE"
+          cargo fetch
+          file=$(find "$CARGO_HOME/registry/cache" -name "$CRATE-$VERSION.crate" | head -1)
+          [ -n "$file" ] || { echo "::error::cargo fetch did not download $CRATE-$VERSION.crate"; exit 1; }
+          got=$(sha256sum "$file" | cut -d' ' -f1)
+          [ "$got" = "$CKSUM" ] || { echo "::error::the downloaded crate has sha256 $got, not $CKSUM"; exit 1; }
+          echo "${{ matrix.os }}: cargo fetch of $CRATE $VERSION, sha256 $got equals the index and the package step" | tee -a "$GITHUB_STEP_SUMMARY"
