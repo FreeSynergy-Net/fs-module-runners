@@ -34,6 +34,7 @@ struct Args {
 fn parse(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut a = Args {
         fs_build: "fs-build".into(),
+        gh: "gh".into(),
         limit: 1800,
         ..Args::default()
     };
@@ -119,5 +120,20 @@ fn main() -> ExitCode {
             eprintln!("{message}\n{USAGE}");
             ExitCode::from(2)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse;
+
+    #[test]
+    fn the_program_gh_is_the_default_and_a_flag_replaces_it() {
+        let args = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        let sha = "0123456789abcdef0123456789abcdef01234567";
+        let a = parse(args(&["--commit", sha]).into_iter()).unwrap();
+        assert_eq!(a.gh, "gh");
+        let a = parse(args(&["--commit", sha, "--gh", "/bin/other"]).into_iter()).unwrap();
+        assert_eq!(a.gh, "/bin/other");
     }
 }
