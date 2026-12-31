@@ -29,8 +29,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          pin=.fs/tool-pin.toml
+          # the ONE fixed address of the pin (B5): Repository main in the real template; for this draft the pin file of the draft branch
+          pin_url="https://raw.githubusercontent.com/FreeSynergy-Net/fs-module-runners/unreviewed/g2-bootstrap-draft/.fs/tool-pin.toml"
+          pin="$RUNNER_TEMP/tool-pin.toml"
+          curl --proto '=https' --tlsv1.2 --retry 3 --fail --silent --show-error --location --output "$pin" "$pin_url" || { echo "::error::the tool pin could not be read"; exit 1; }
           get() { sed -n "s/^$1 = \"\(.*\)\"\r\{0,1\}$/\1/p" "$pin"; }
+          serial=$(sed -n 's/^serial = \([0-9][0-9]*\)\r\{0,1\}$/\1/p' "$pin"); [ -n "$serial" ] || { echo "::error::the tool pin has no serial"; exit 1; }
           rev=$(get rev); [[ "$rev" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the tool pin names no full revision"; exit 1; }
           case "$RUNNER_OS" in Linux) os=linux; want=$(get linux_sha256) ;; Windows) os=windows; want=$(get windows_sha256) ;; *) echo "::error::no tool binary for $RUNNER_OS"; exit 1 ;; esac
           [[ "$want" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::the tool pin names no sha256 for $os"; exit 1; }
@@ -40,7 +44,7 @@ jobs:
           gh attestation verify "$name" --repo FreeSynergy-Net/fs-tool-release --signer-workflow FreeSynergy-Net/fs-tool-release/.github/workflows/tool-bin.yml --source-digest "$rev" --source-ref refs/heads/main > /dev/null
           tar -xzf "$name"
           if command -v cygpath > /dev/null; then cygpath -w "$dir/bin" >> "$GITHUB_PATH"; else echo "$dir/bin" >> "$GITHUB_PATH"; fi
-          echo "tool $rev ($os) sha256 $want" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "tool $rev ($os) sha256 $want pin serial $serial" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Stand-in gate (fs-ci check-ci-tools)
         shell: bash
         run: fs-ci check-ci-tools
@@ -58,8 +62,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          pin=.fs/tool-pin.toml
+          # the ONE fixed address of the pin (B5): Repository main in the real template; for this draft the pin file of the draft branch
+          pin_url="https://raw.githubusercontent.com/FreeSynergy-Net/fs-module-runners/unreviewed/g2-bootstrap-draft/.fs/tool-pin.toml"
+          pin="$RUNNER_TEMP/tool-pin.toml"
+          curl --proto '=https' --tlsv1.2 --retry 3 --fail --silent --show-error --location --output "$pin" "$pin_url" || { echo "::error::the tool pin could not be read"; exit 1; }
           get() { sed -n "s/^$1 = \"\(.*\)\"\r\{0,1\}$/\1/p" "$pin"; }
+          serial=$(sed -n 's/^serial = \([0-9][0-9]*\)\r\{0,1\}$/\1/p' "$pin"); [ -n "$serial" ] || { echo "::error::the tool pin has no serial"; exit 1; }
           rev=$(get rev); [[ "$rev" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the tool pin names no full revision"; exit 1; }
           case "$RUNNER_OS" in Linux) os=linux; want=$(get linux_sha256) ;; Windows) os=windows; want=$(get windows_sha256) ;; *) echo "::error::no tool binary for $RUNNER_OS"; exit 1 ;; esac
           [[ "$want" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::the tool pin names no sha256 for $os"; exit 1; }
@@ -69,7 +77,7 @@ jobs:
           gh attestation verify "$name" --repo FreeSynergy-Net/fs-tool-release --signer-workflow FreeSynergy-Net/fs-tool-release/.github/workflows/tool-bin.yml --source-digest "$rev" --source-ref refs/heads/main > /dev/null
           tar -xzf "$name"
           if command -v cygpath > /dev/null; then cygpath -w "$dir/bin" >> "$GITHUB_PATH"; else echo "$dir/bin" >> "$GITHUB_PATH"; fi
-          echo "tool $rev ($os) sha256 $want" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "tool $rev ($os) sha256 $want pin serial $serial" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Stand-in gate (fs-ci check-ci-tools)
         shell: bash
         run: fs-ci check-ci-tools
