@@ -3,6 +3,7 @@
 # key `gpgkey_url` while it reads the metadata, so a missing, wrong or tampered metadata signature stops the run (that refusal is the row to look for). With it off (an unsigned preview) the
 # run proves that the index is readable and lists the package.
 # The key is pinned: the key downloaded from gpgkey_url must be exactly the pinned FreeSynergy release key, whose fingerprint is data in this repo (data/release-key-fingerprint.txt, changed only by a reviewed commit; no input overrides it; scripts/check-key-fingerprint.sh; rows with a wrong key in scripts/test_check_key_fingerprint.sh, run first); dnf then uses the checked file, not a second download.
+# A proof counts ONLY from a run on main: a dispatch on another branch reads that branch's data/release-key-fingerprint.txt, so its pin is not the reviewed one (the summary prints GITHUB_SHA; read it).
 # Rules: read only (contents: read), no secrets, no cache, a timeout on the job, the container image pinned by digest, the inputs checked before they reach a file.
 name: verify-rpm-repo
 run-name: verify-rpm-repo ${{ inputs.package }} gpgcheck=${{ inputs.repo_gpgcheck }}

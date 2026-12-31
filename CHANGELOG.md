@@ -4,6 +4,8 @@ Version = tag.
 
 ## Unreleased
 
+- Workflow (AI-assisted by Claude Sonnet 5.5; Changed, comment only): `verify-rpm-repo.yml` states that a proof counts only from a run on main, because a run on another branch reads that branch's key fingerprint file.
+
 - Workflow and scripts (AI-assisted by Claude Sonnet 5.5; Changed, security): `verify-rpm-repo.yml` pins the release key: the key downloaded from `gpgkey_url` must be exactly the FreeSynergy release key (primary 16A4A3EE563AEF51FCF0C55DED7B57C4A1904342, kept as data in `data/release-key-fingerprint.txt`, changed only by a reviewed commit; no workflow input overrides it; the checked fingerprint is printed in the step summary); `scripts/check-key-fingerprint.sh` refuses a different key, a keyring with an extra key, a malformed fingerprint and an empty file, and dnf then uses the checked file instead of a second download; `scripts/test_check_key_fingerprint.sh` runs the rows (including the wrong-key row) first in every run.
 
 - Workflow (AI-assisted by Claude Sonnet 5.5; Added): `verify-rpm-repo.yml` (workflow_dispatch, read only, no secrets): in a Fedora container pinned by digest, dnf5 reads an rpm repository directory and `repoquery` must find the named package; with `repo_gpgcheck` on, dnf itself checks `repomd.xml.asc` against the given key, so a missing or wrong metadata signature stops the run. The rpm half of the publish proof.
