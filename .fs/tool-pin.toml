@@ -1,0 +1,5 @@
+# DRAFT pin of the tool binary for the bootstrap draft (G2): a fixed local file until `tool/pin.toml` of Repository exists (G3). Values: release `tool-bin` of fs-tool-release.
+serial = 1
+rev = "b00836d0ce05e725fc42c407432d8fdd5734d46d"
+linux_sha256 = "923dbcece86b2d91d27fa112236c4ed815971309b2031c2365c414487b921166"
+windows_sha256 = "447151a862833ee670a76abb46c3dd8a96b22a33670104b461774ac814649345"

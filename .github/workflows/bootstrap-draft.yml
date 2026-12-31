@@ -1,0 +1,75 @@
+# DRAFT (G2): the caller that runs the tool BINARY, not a workflow of the tool. Same file in every repo; jobs `check` (Linux) and `windows` keep their names.
+# The bootstrap is bash on BOTH systems: the Windows runners ship Git Bash, curl, sha256sum, tar and gh, so one script text serves both and nothing can drift between a bash and a pwsh copy.
+# Order (A1 15145): sha256 of the asset against the PIN (not against a file next to the asset), then the build attestation (signer tool-bin.yml, digest = the pinned rev, ref main);
+# any failure stops the job, there is NO build-from-source fallback. The tool rev and sha256 are logged in the job summary. No `uses:` of a tool file stays here.
+# Stand-in step until `fs-ci run-gates` exists: `fs-ci check-ci-tools` (read only).
+name: bootstrap-draft
+on:
+  push:
+    branches-ignore: [main]
+permissions:
+  contents: read
+jobs:
+  identity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo "identity job - the rule stays, first and own job and no inputs"
+  check:
+    needs: identity
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch the tool
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          pin=.fs/tool-pin.toml
+          get() { sed -n "s/^$1 = \"\(.*\)\"\r\{0,1\}$/\1/p" "$pin"; }
+          rev=$(get rev); [[ "$rev" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the tool pin names no full revision"; exit 1; }
+          case "$RUNNER_OS" in Linux) os=linux; want=$(get linux_sha256) ;; Windows) os=windows; want=$(get windows_sha256) ;; *) echo "::error::no tool binary for $RUNNER_OS"; exit 1 ;; esac
+          [[ "$want" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::the tool pin names no sha256 for $os"; exit 1; }
+          name="fs-tool-bin-$rev-$os-x86_64.tar.gz"; dir="$RUNNER_TEMP/tool"; mkdir -p "$dir"; cd "$dir"
+          curl --proto '=https' --tlsv1.2 --retry 3 --fail --silent --show-error --location --output "$name" "https://github.com/FreeSynergy-Net/fs-tool-release/releases/download/tool-bin/$name"
+          echo "$want  $name" | sha256sum --check --strict
+          gh attestation verify "$name" --repo FreeSynergy-Net/fs-tool-release --signer-workflow FreeSynergy-Net/fs-tool-release/.github/workflows/tool-bin.yml --source-digest "$rev" --source-ref refs/heads/main > /dev/null
+          tar -xzf "$name"
+          if command -v cygpath > /dev/null; then cygpath -w "$dir/bin" >> "$GITHUB_PATH"; else echo "$dir/bin" >> "$GITHUB_PATH"; fi
+          echo "tool $rev ($os) sha256 $want" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Stand-in gate (fs-ci check-ci-tools)
+        shell: bash
+        run: fs-ci check-ci-tools
+  windows:
+    needs: identity
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch the tool
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          pin=.fs/tool-pin.toml
+          get() { sed -n "s/^$1 = \"\(.*\)\"\r\{0,1\}$/\1/p" "$pin"; }
+          rev=$(get rev); [[ "$rev" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the tool pin names no full revision"; exit 1; }
+          case "$RUNNER_OS" in Linux) os=linux; want=$(get linux_sha256) ;; Windows) os=windows; want=$(get windows_sha256) ;; *) echo "::error::no tool binary for $RUNNER_OS"; exit 1 ;; esac
+          [[ "$want" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::the tool pin names no sha256 for $os"; exit 1; }
+          name="fs-tool-bin-$rev-$os-x86_64.tar.gz"; dir="$RUNNER_TEMP/tool"; mkdir -p "$dir"; cd "$dir"
+          curl --proto '=https' --tlsv1.2 --retry 3 --fail --silent --show-error --location --output "$name" "https://github.com/FreeSynergy-Net/fs-tool-release/releases/download/tool-bin/$name"
+          echo "$want  $name" | sha256sum --check --strict
+          gh attestation verify "$name" --repo FreeSynergy-Net/fs-tool-release --signer-workflow FreeSynergy-Net/fs-tool-release/.github/workflows/tool-bin.yml --source-digest "$rev" --source-ref refs/heads/main > /dev/null
+          tar -xzf "$name"
+          if command -v cygpath > /dev/null; then cygpath -w "$dir/bin" >> "$GITHUB_PATH"; else echo "$dir/bin" >> "$GITHUB_PATH"; fi
+          echo "tool $rev ($os) sha256 $want" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Stand-in gate (fs-ci check-ci-tools)
+        shell: bash
+        run: fs-ci check-ci-tools
