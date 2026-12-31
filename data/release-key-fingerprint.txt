@@ -1,0 +1,2 @@
+# The pinned primary fingerprint of the FreeSynergy release key (40 uppercase hex digits). Changed only by a reviewed commit at a key rotation; no workflow input overrides it.
+16A4A3EE563AEF51FCF0C55DED7B57C4A1904342
