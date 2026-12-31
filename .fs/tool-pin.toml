@@ -1,5 +1,14 @@
-# DRAFT pin of the tool binary for the bootstrap draft (G2): a fixed local file until `tool/pin.toml` of Repository exists (G3). Values: release `tool-bin` of fs-tool-release.
+# DRAFT pin of the tool binary for the bootstrap draft (G2/G3), shape of c7's PIN-TOML-SHAPE (fs-tool-pin/1). The real file is tool/pin.toml of Repository main.
+format = "fs-tool-pin/1"
 serial = 1
 rev = "b00836d0ce05e725fc42c407432d8fdd5734d46d"
-linux_sha256 = "923dbcece86b2d91d27fa112236c4ed815971309b2031c2365c414487b921166"
-windows_sha256 = "447151a862833ee670a76abb46c3dd8a96b22a33670104b461774ac814649345"
+release = "tool-bin"
+reason = "draft proof of the caller bootstrap"
+
+[asset.linux-x86_64]
+name = "fs-tool-bin-b00836d0ce05e725fc42c407432d8fdd5734d46d-linux-x86_64.tar.gz"
+sha256 = "923dbcece86b2d91d27fa112236c4ed815971309b2031c2365c414487b921166"
+
+[asset.windows-x86_64]
+name = "fs-tool-bin-b00836d0ce05e725fc42c407432d8fdd5734d46d-windows-x86_64.tar.gz"
+sha256 = "447151a862833ee670a76abb46c3dd8a96b22a33670104b461774ac814649345"

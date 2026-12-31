@@ -33,13 +33,23 @@ jobs:
           pin_url="https://raw.githubusercontent.com/FreeSynergy-Net/fs-module-runners/unreviewed/g2-bootstrap-draft/.fs/tool-pin.toml"
           pin="$RUNNER_TEMP/tool-pin.toml"
           curl --proto '=https' --tlsv1.2 --retry 3 --fail --silent --show-error --location --output "$pin" "$pin_url" || { echo "::error::the tool pin could not be read"; exit 1; }
-          get() { sed -n "s/^$1 = \"\(.*\)\"\r\{0,1\}$/\1/p" "$pin"; }
-          serial=$(sed -n 's/^serial = \([0-9][0-9]*\)\r\{0,1\}$/\1/p' "$pin"); [ -n "$serial" ] || { echo "::error::the tool pin has no serial"; exit 1; }
-          rev=$(get rev); [[ "$rev" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the tool pin names no full revision"; exit 1; }
-          case "$RUNNER_OS" in Linux) os=linux; want=$(get linux_sha256) ;; Windows) os=windows; want=$(get windows_sha256) ;; *) echo "::error::no tool binary for $RUNNER_OS"; exit 1 ;; esac
+          # reader of fs-tool-pin/1: top-level keys before the first table, then [asset.<os>-x86_64]; an unknown key, table or shape stops the job (B5, no default)
+          pin=$(tr -d '\r' < "$pin")
+          val() { sed -n 's/^\([a-z0-9_-]*\) = \(.*\)$/\1\t\2/p' | awk -F'\t' -v k="$1" '$1==k{v=$2; sub(/[ \t]*#.*$/,"",v); gsub(/^"|"$/,"",v); print v; exit}'; }
+          top=$(printf '%s\n' "$pin" | awk '/^\[/{exit} {print}')
+          case "$RUNNER_OS" in Linux) os=linux ;; Windows) os=windows ;; *) echo "::error::no tool binary for $RUNNER_OS"; exit 1 ;; esac
+          sec=$(printf '%s\n' "$pin" | awk -v s="[asset.$os-x86_64]" '$0==s{on=1;next} /^\[/{on=0} on{print}')
+          printf '%s\n' "$pin" | grep -E '^\[' | grep -vE '^\[asset\.(linux|windows)-x86_64\]$' && { echo "::error::the tool pin holds an unknown table"; exit 1; }
+          printf '%s\n' "$top" | grep -E '^[a-z]' | grep -vE '^(format|serial|rev|release|reason) = ' && { echo "::error::the tool pin holds an unknown key"; exit 1; }
+          [ "$(printf '%s\n' "$top" | val format)" = "fs-tool-pin/1" ] || { echo "::error::the tool pin has no format fs-tool-pin/1"; exit 1; }
+          serial=$(printf '%s\n' "$top" | val serial); [[ "$serial" =~ ^[0-9]+$ ]] || { echo "::error::the tool pin has no serial"; exit 1; }
+          rev=$(printf '%s\n' "$top" | val rev); [[ "$rev" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the tool pin names no full revision"; exit 1; }
+          release=$(printf '%s\n' "$top" | val release); [ "$release" = tool-bin ] || { echo "::error::the tool pin names an unexpected release"; exit 1; }
+          name=$(printf '%s\n' "$sec" | val name); want=$(printf '%s\n' "$sec" | val sha256)
+          [ "$name" = "fs-tool-bin-$rev-$os-x86_64.tar.gz" ] || { echo "::error::the asset name of the tool pin does not match the revision"; exit 1; }
           [[ "$want" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::the tool pin names no sha256 for $os"; exit 1; }
-          name="fs-tool-bin-$rev-$os-x86_64.tar.gz"; dir="$RUNNER_TEMP/tool"; mkdir -p "$dir"; cd "$dir"
-          curl --proto '=https' --tlsv1.2 --retry 3 --fail --silent --show-error --location --output "$name" "https://github.com/FreeSynergy-Net/fs-tool-release/releases/download/tool-bin/$name"
+          dir="$RUNNER_TEMP/tool"; mkdir -p "$dir"; cd "$dir"
+          curl --proto '=https' --tlsv1.2 --retry 3 --fail --silent --show-error --location --output "$name" "https://github.com/FreeSynergy-Net/fs-tool-release/releases/download/$release/$name"
           echo "$want  $name" | sha256sum --check --strict
           gh attestation verify "$name" --repo FreeSynergy-Net/fs-tool-release --signer-workflow FreeSynergy-Net/fs-tool-release/.github/workflows/tool-bin.yml --source-digest "$rev" --source-ref refs/heads/main > /dev/null
           tar -xzf "$name"
@@ -66,13 +76,23 @@ jobs:
           pin_url="https://raw.githubusercontent.com/FreeSynergy-Net/fs-module-runners/unreviewed/g2-bootstrap-draft/.fs/tool-pin.toml"
           pin="$RUNNER_TEMP/tool-pin.toml"
           curl --proto '=https' --tlsv1.2 --retry 3 --fail --silent --show-error --location --output "$pin" "$pin_url" || { echo "::error::the tool pin could not be read"; exit 1; }
-          get() { sed -n "s/^$1 = \"\(.*\)\"\r\{0,1\}$/\1/p" "$pin"; }
-          serial=$(sed -n 's/^serial = \([0-9][0-9]*\)\r\{0,1\}$/\1/p' "$pin"); [ -n "$serial" ] || { echo "::error::the tool pin has no serial"; exit 1; }
-          rev=$(get rev); [[ "$rev" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the tool pin names no full revision"; exit 1; }
-          case "$RUNNER_OS" in Linux) os=linux; want=$(get linux_sha256) ;; Windows) os=windows; want=$(get windows_sha256) ;; *) echo "::error::no tool binary for $RUNNER_OS"; exit 1 ;; esac
+          # reader of fs-tool-pin/1: top-level keys before the first table, then [asset.<os>-x86_64]; an unknown key, table or shape stops the job (B5, no default)
+          pin=$(tr -d '\r' < "$pin")
+          val() { sed -n 's/^\([a-z0-9_-]*\) = \(.*\)$/\1\t\2/p' | awk -F'\t' -v k="$1" '$1==k{v=$2; sub(/[ \t]*#.*$/,"",v); gsub(/^"|"$/,"",v); print v; exit}'; }
+          top=$(printf '%s\n' "$pin" | awk '/^\[/{exit} {print}')
+          case "$RUNNER_OS" in Linux) os=linux ;; Windows) os=windows ;; *) echo "::error::no tool binary for $RUNNER_OS"; exit 1 ;; esac
+          sec=$(printf '%s\n' "$pin" | awk -v s="[asset.$os-x86_64]" '$0==s{on=1;next} /^\[/{on=0} on{print}')
+          printf '%s\n' "$pin" | grep -E '^\[' | grep -vE '^\[asset\.(linux|windows)-x86_64\]$' && { echo "::error::the tool pin holds an unknown table"; exit 1; }
+          printf '%s\n' "$top" | grep -E '^[a-z]' | grep -vE '^(format|serial|rev|release|reason) = ' && { echo "::error::the tool pin holds an unknown key"; exit 1; }
+          [ "$(printf '%s\n' "$top" | val format)" = "fs-tool-pin/1" ] || { echo "::error::the tool pin has no format fs-tool-pin/1"; exit 1; }
+          serial=$(printf '%s\n' "$top" | val serial); [[ "$serial" =~ ^[0-9]+$ ]] || { echo "::error::the tool pin has no serial"; exit 1; }
+          rev=$(printf '%s\n' "$top" | val rev); [[ "$rev" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the tool pin names no full revision"; exit 1; }
+          release=$(printf '%s\n' "$top" | val release); [ "$release" = tool-bin ] || { echo "::error::the tool pin names an unexpected release"; exit 1; }
+          name=$(printf '%s\n' "$sec" | val name); want=$(printf '%s\n' "$sec" | val sha256)
+          [ "$name" = "fs-tool-bin-$rev-$os-x86_64.tar.gz" ] || { echo "::error::the asset name of the tool pin does not match the revision"; exit 1; }
           [[ "$want" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::the tool pin names no sha256 for $os"; exit 1; }
-          name="fs-tool-bin-$rev-$os-x86_64.tar.gz"; dir="$RUNNER_TEMP/tool"; mkdir -p "$dir"; cd "$dir"
-          curl --proto '=https' --tlsv1.2 --retry 3 --fail --silent --show-error --location --output "$name" "https://github.com/FreeSynergy-Net/fs-tool-release/releases/download/tool-bin/$name"
+          dir="$RUNNER_TEMP/tool"; mkdir -p "$dir"; cd "$dir"
+          curl --proto '=https' --tlsv1.2 --retry 3 --fail --silent --show-error --location --output "$name" "https://github.com/FreeSynergy-Net/fs-tool-release/releases/download/$release/$name"
           echo "$want  $name" | sha256sum --check --strict
           gh attestation verify "$name" --repo FreeSynergy-Net/fs-tool-release --signer-workflow FreeSynergy-Net/fs-tool-release/.github/workflows/tool-bin.yml --source-digest "$rev" --source-ref refs/heads/main > /dev/null
           tar -xzf "$name"
