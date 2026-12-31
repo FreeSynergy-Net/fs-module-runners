@@ -2,7 +2,8 @@
 # `repo_url` (a directory that holds `repodata/`), and the package named by `package` must be found by `repoquery`. With `repo_gpgcheck` on, dnf itself checks `repomd.xml.asc` against the
 # key `gpgkey_url` while it reads the metadata, so a missing, wrong or tampered metadata signature stops the run (that refusal is the row to look for). With it off (an unsigned preview) the
 # run proves that the index is readable and lists the package.
-# Rules: read only (contents: read), no secrets, no checkout, no cache, a timeout on the job, the container image pinned by digest, the inputs checked before they reach a file.
+# The key is pinned: the key downloaded from gpgkey_url must be exactly the pinned FreeSynergy release key (scripts/check-key-fingerprint.sh; rows with a wrong key in scripts/test_check_key_fingerprint.sh, run first); dnf then uses the checked file, not a second download.
+# Rules: read only (contents: read), no secrets, no cache, a timeout on the job, the container image pinned by digest, the inputs checked before they reach a file.
 name: verify-rpm-repo
 run-name: verify-rpm-repo ${{ inputs.package }} gpgcheck=${{ inputs.repo_gpgcheck }}
 on:
@@ -11,6 +12,7 @@ on:
       repo_url: { type: string, required: true, description: "https URL of the directory that holds repodata/ (ends with /)" }
       package: { type: string, required: true, description: "the rpm package name that repoquery must find" }
       gpgkey_url: { type: string, required: false, default: "", description: "https URL of the public key (needed when repo_gpgcheck is on)" }
+      key_fingerprint: { type: string, required: false, default: "16A4A3EE563AEF51FCF0C55DED7B57C4A1904342", description: "the pinned primary fingerprint of the FreeSynergy release key (40 uppercase hex digits); the downloaded key must be exactly this key" }
       repo_gpgcheck: { type: boolean, required: false, default: false, description: "dnf checks repomd.xml.asc against gpgkey_url" }
 
 permissions:
@@ -27,6 +29,13 @@ jobs:
     # Fedora container, pinned by digest (multi-arch index); the same image the publish workflow of Repository uses for its rpm checks.
     container: registry.fedoraproject.org/fedora:45@sha256:e203b4174f6a2ce6c160ddc4917d85e6bfce32dfc610d953b355d63ec4c17909
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tools (the container is minimal)
+        run: dnf5 --assumeyes --quiet install gnupg2 curl
+      - name: Rows of the key pin (the wrong key is refused)
+        run: bash scripts/test_check_key_fingerprint.sh
       - name: The inputs are what they say
         env:
           REPO_URL: ${{ inputs.repo_url }}
@@ -41,10 +50,18 @@ jobs:
           if [ "$GPGCHECK" = true ]; then
             [[ "$GPGKEY_URL" =~ ^https://[A-Za-z0-9._-]+(:[0-9]+)?/[A-Za-z0-9._~/%+-]+$ ]] || { echo "::error::repo_gpgcheck needs an https gpgkey_url"; exit 1; }
           fi
+      - name: The key is the pinned release key (only then dnf uses it)
+        if: ${{ inputs.repo_gpgcheck }}
+        env:
+          GPGKEY_URL: ${{ inputs.gpgkey_url }}
+          KEY_FPR: ${{ inputs.key_fingerprint }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --proto '=https' --retry 5 --retry-all-errors "$GPGKEY_URL" -o /tmp/release-key.asc
+          bash scripts/check-key-fingerprint.sh /tmp/release-key.asc "$KEY_FPR"
       - name: Write the repository file
         env:
           REPO_URL: ${{ inputs.repo_url }}
-          GPGKEY_URL: ${{ inputs.gpgkey_url }}
           GPGCHECK: ${{ inputs.repo_gpgcheck }}
         run: |
           set -euo pipefail
@@ -56,7 +73,7 @@ jobs:
             echo "gpgcheck=0"
             if [ "$GPGCHECK" = true ]; then
               echo "repo_gpgcheck=1"
-              echo "gpgkey=$GPGKEY_URL"
+              echo "gpgkey=file:///tmp/release-key.asc"
             else
               echo "repo_gpgcheck=0"
             fi
